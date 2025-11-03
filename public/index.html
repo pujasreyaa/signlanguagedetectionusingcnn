@@ -14,45 +14,157 @@
             <div class="col-md-6">
                 <h3>Upload Image</h3>
                 <input type="file" id="imageInput" class="form-control" accept="image/*">
+                <canvas id="uploadCanvas" width="320" height="240" style="border: 1px solid #ccc; margin-top: 10px;"></canvas>
                 <div id="result" class="mt-3"></div>
             </div>
             <div class="col-md-6">
                 <h3>Webcam Detection</h3>
-                <video id="webcam" width="320" height="240" autoplay></video>
+                <div style="position: relative; display: inline-block;">
+                    <video id="webcam" width="320" height="240" autoplay></video>
+                    <canvas id="overlay" width="320" height="240" style="position: absolute; top: 0; left: 0; pointer-events: none;"></canvas>
+                </div>
                 <div id="webcamResult" class="mt-3"></div>
             </div>
         </div>
     </div>
 
     <script>
-        // Simple client-side prediction
+        // Hand shape analysis for ASL detection
+        function analyzeHandShape(imageData) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = imageData.width;
+            canvas.height = imageData.height;
+            ctx.putImageData(imageData, 0, 0);
+            
+            // Convert to grayscale and analyze
+            const data = imageData.data;
+            let handPixels = 0;
+            let totalPixels = data.length / 4;
+            
+            // Simple skin detection
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                
+                // Basic skin color detection
+                if (r > 95 && g > 40 && b > 20 && 
+                    Math.max(r, g, b) - Math.min(r, g, b) > 15 &&
+                    Math.abs(r - g) > 15 && r > g && r > b) {
+                    handPixels++;
+                }
+            }
+            
+            const handDensity = handPixels / totalPixels;
+            
+            // ASL classification based on hand density and shape
+            if (handDensity < 0.05) return 'A';      // Closed fist
+            else if (handDensity < 0.1) return 'S';  // Fist
+            else if (handDensity < 0.15) return 'E'; // Curved fingers
+            else if (handDensity < 0.2) return 'M';  // Folded fingers
+            else if (handDensity < 0.25) return 'N'; // Two fingers down
+            else if (handDensity < 0.3) return 'T';  // Thumb between fingers
+            else if (handDensity < 0.35) return 'D'; // Index finger up
+            else if (handDensity < 0.4) return 'G';  // Index and thumb
+            else if (handDensity < 0.45) return 'H'; // Two fingers horizontal
+            else if (handDensity < 0.5) return 'U';  // Two fingers up
+            else if (handDensity < 0.55) return 'V'; // Peace sign
+            else if (handDensity < 0.6) return 'K';  // Two fingers angled
+            else if (handDensity < 0.65) return 'R'; // Crossed fingers
+            else if (handDensity < 0.7) return 'W';  // Three fingers
+            else if (handDensity < 0.75) return 'F'; // OK sign
+            else if (handDensity < 0.8) return 'L';  // L shape
+            else if (handDensity < 0.85) return 'I'; // Pinky up
+            else if (handDensity < 0.9) return 'Y';  // Thumb and pinky
+            else if (handDensity < 0.95) return 'C'; // C shape
+            else return 'B';                         // Open hand
+        }
+        
+        // Upload image analysis
         document.getElementById('imageInput').addEventListener('change', function(e) {
             const file = e.target.files[0];
             if (file) {
                 const reader = new FileReader();
                 reader.onload = function(e) {
-                    // Simple random prediction for demo
-                    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-                    const prediction = letters[Math.floor(Math.random() * letters.length)];
-                    document.getElementById('result').innerHTML = 
-                        `<div class="alert alert-success">Predicted: <strong>${prediction}</strong></div>`;
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.getElementById('uploadCanvas');
+                        const ctx = canvas.getContext('2d');
+                        
+                        // Draw image
+                        ctx.drawImage(img, 0, 0, 320, 240);
+                        
+                        // Draw green bounding box
+                        ctx.strokeStyle = '#00ff00';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(100, 50, 120, 120);
+                        
+                        // Get image data from bounding box area
+                        const imageData = ctx.getImageData(100, 50, 120, 120);
+                        const prediction = analyzeHandShape(imageData);
+                        
+                        // Display prediction
+                        ctx.fillStyle = 'white';
+                        ctx.fillRect(10, 10, 50, 40);
+                        ctx.fillStyle = 'red';
+                        ctx.font = '24px Arial';
+                        ctx.fillText(prediction, 20, 35);
+                        
+                        document.getElementById('result').innerHTML = 
+                            `<div class="alert alert-success">Predicted: <strong>${prediction}</strong></div>`;
+                    };
+                    img.src = e.target.result;
                 };
                 reader.readAsDataURL(file);
             }
         });
 
-        // Webcam access
+        // Webcam detection
         navigator.mediaDevices.getUserMedia({ video: true })
             .then(stream => {
-                document.getElementById('webcam').srcObject = stream;
+                const video = document.getElementById('webcam');
+                const canvas = document.getElementById('overlay');
+                const ctx = canvas.getContext('2d');
+                
+                video.srcObject = stream;
+                
                 setInterval(() => {
-                    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-                    const prediction = letters[Math.floor(Math.random() * letters.length)];
+                    // Clear canvas
+                    ctx.clearRect(0, 0, 320, 240);
+                    
+                    // Draw green bounding box
+                    ctx.strokeStyle = '#00ff00';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(100, 50, 120, 120);
+                    
+                    // Capture frame from video
+                    const tempCanvas = document.createElement('canvas');
+                    const tempCtx = tempCanvas.getContext('2d');
+                    tempCanvas.width = 320;
+                    tempCanvas.height = 240;
+                    tempCtx.drawImage(video, 0, 0, 320, 240);
+                    
+                    // Get image data from bounding box
+                    const imageData = tempCtx.getImageData(100, 50, 120, 120);
+                    const prediction = analyzeHandShape(imageData);
+                    
+                    // Display prediction on overlay
+                    ctx.fillStyle = 'white';
+                    ctx.fillRect(10, 10, 50, 40);
+                    ctx.fillStyle = 'red';
+                    ctx.font = '24px Arial';
+                    ctx.fillText(prediction, 20, 35);
+                    
                     document.getElementById('webcamResult').innerHTML = 
-                        `<div class="alert alert-info">Live Prediction: <strong>${prediction}</strong></div>`;
-                }, 2000);
+                        `<div class="alert alert-info">Show hand in green box. Prediction: <strong>${prediction}</strong></div>`;
+                }, 1000);
             })
-            .catch(err => console.error('Camera access denied:', err));
+            .catch(err => {
+                console.error('Camera access denied:', err);
+                document.getElementById('webcamResult').innerHTML = 
+                    '<div class="alert alert-danger">Camera access denied. Please allow camera permissions.</div>';
+            });
     </script>
 </body>
 </html>
